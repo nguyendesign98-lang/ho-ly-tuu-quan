@@ -14,8 +14,27 @@ html,body{margin:0;height:100%;background:#000;color:#f6e7d8;font-family:system-
 header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font-size:14px}
 .gold{color:#ffcf5a;font-weight:700}
 #stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:0}
-#npc{height:100%;max-height:46vh;display:flex;align-items:flex-end;justify-content:center;transition:transform .25s}
-#npc img{max-height:100%;max-width:100%;object-fit:contain}
+#npc{height:100%;max-height:46vh;display:flex;align-items:flex-end;justify-content:center}
+#npcIn{height:100%;display:flex;align-items:flex-end;justify-content:center;transform-origin:50% 100%}
+#npc img{max-height:100%;max-width:100%;object-fit:contain;transform-origin:50% 100%;animation:idle var(--spd,2.2s) ease-in-out infinite}
+#npc.happy img{animation:hop .55s ease-in-out infinite}
+#npc.drunk img{animation:sway 1.6s ease-in-out infinite}
+#npc.lose img{animation:slump .6s ease-out forwards}
+@keyframes idle{0%,100%{transform:scale(1,1)}50%{transform:scale(1.012,.985) translateY(2px)}}
+@keyframes hop{0%,100%{transform:translateY(0) scale(1,1)}30%{transform:translateY(-14px) scale(.98,1.03)}60%{transform:translateY(0) scale(1.03,.97)}}
+@keyframes sway{0%,100%{transform:rotate(-4deg) translateX(-6px)}50%{transform:rotate(4deg) translateX(6px) scale(1.01,.98)}}
+@keyframes slump{0%{transform:translateY(-20px) rotate(-3deg)}60%{transform:translateY(8px) scale(1.04,.94)}100%{transform:translateY(0)}}
+.gulp{animation:gulp .45s ease-out}@keyframes gulp{0%{transform:scale(1)}25%{transform:scale(1.08,.9) rotate(-4deg)}55%{transform:scale(.95,1.06) rotate(3deg)}100%{transform:scale(1)}}
+.talk{animation:talk .3s ease-out}@keyframes talk{40%{transform:translateY(-8px)}}
+#bubble.pop{animation:pop .25s cubic-bezier(.3,1.8,.6,1)}@keyframes pop{0%{transform:scale(.4);opacity:0}}
+.float{position:absolute!important;font-size:40px;font-weight:900;color:#ff4f6d;text-shadow:0 2px 0 #000,0 0 12px #ff4f6d;pointer-events:none;z-index:5;animation:fl 1s ease-out forwards}
+@keyframes fl{0%{transform:translateY(0) scale(.5)}20%{transform:translateY(-10px) scale(1.3)}100%{transform:translateY(-70px) scale(1);opacity:0}}
+#flash{position:absolute!important;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(transparent 40%,#ff2050)}
+#flash.on{animation:fla .4s ease-out}@keyframes fla{0%{opacity:.8}100%{opacity:0}}
+#app.tense::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 0 80px #ff2050;animation:beat .41s ease-in-out infinite alternate}
+@keyframes beat{from{opacity:.25}to{opacity:.75}}
+.cup.deal{animation:deal .35s cubic-bezier(.3,1.6,.6,1) backwards}@keyframes deal{0%{transform:translateY(-60px) rotate(-20deg) scale(.5);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 #npc .emo{font-size:120px;line-height:1}
 #bubble{background:#fff;color:#3a1f2e;border-radius:14px;padding:8px 14px;font-weight:600;margin-bottom:6px;max-width:85%;text-align:center;min-height:36px}
 #name{font-size:13px;color:#ffb46b;letter-spacing:1px}
@@ -66,6 +85,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:10p
   <button class="btn hide" id="cont" onclick="resume()"></button>
   <button class="btn" id="newg" onclick="newGame()">Vào quán</button>
   <p id="stats" style="font-size:13px;opacity:.75"></p></div>
+ <div id="flash"></div>
  <div class="ov hide" id="msg"><h2 id="mt"></h2><p id="mb"></p><div id="shop"></div><button class="btn" id="mbtn"></button></div>
 </div>
 <script src="audio.js"></script>
@@ -123,35 +143,45 @@ function resume(){
 }
 function start(){SND.unlock();SND.play('tap');R={stage:0,gold:20,pmax:15,items:['tra','nhan']};$('title').classList.add('hide');match()}
 function F(){return FOES[R.stage]}
+const IMG={};
+function preload(){FOES.forEach(f=>['normal','happy','drunk','lose'].forEach(st=>{const i=new Image();i.src=`assets/${f.id}_${st}.png`;IMG[f.id+st]=i}))}
 function setNpc(state){
- const f=F(),box=$('npc');box.innerHTML='';
- const im=new Image();im.src=`assets/${f.id}_${state}.png`;
- im.onerror=()=>{box.innerHTML=`<div class="emo">${f.emo}</div>`};box.appendChild(im);
+ const f=F(),box=$('npc');box.className=state;
+ let im=box.querySelector('img');
+ if(!im||im.dataset.k!==f.id+state){box.innerHTML='<div id="npcIn"></div>';im=new Image();im.dataset.k=f.id+state;im.src=`assets/${f.id}_${state}.png`;
+  im.onerror=()=>{$('npcIn').innerHTML=`<div class="emo">${f.emo}</div>`};$('npcIn').appendChild(im)}
 }
-function say(k){$('bubble').textContent=pick(F().lines[k])}
+function fx(el,c){if(!el)return;el.classList.remove(c);void el.offsetWidth;el.classList.add(c)}
+function floatNum(v,who){const d=document.createElement('div');d.className='float';d.textContent='+'+v;
+ const r=$(who=='p'?'pf':'ff').getBoundingClientRect(),a=$('app').getBoundingClientRect();
+ d.style.left=(r.left-a.left+r.width/2-20)+'px';d.style.top=(r.top-a.top-40)+'px';$('app').appendChild(d);setTimeout(()=>d.remove(),1000)}
+function tensionUpd(){if(!S||!R)return;const t=Math.max(S.p/R.pmax,S.f/F().max);SND.tension(t);$('app').classList.toggle('tense',S.p/R.pmax>.75);
+ $('npc').style.setProperty('--spd',(2.2-Math.min(t,1)*1.4)+'s')}
+function say(k){$('bubble').textContent=pick(F().lines[k]);fx($('bubble'),'pop');fx($('npcIn'),'talk')}
 function match(){
  const f=F();SND.mood([0,2,-3,-5][R.stage]);SND.play('pour');S={f:0,p:0,turn:'p',cups:[],mode:null,t:0};
  $('name').textContent=f.name+' · '+f.skill;setNpc('normal');say('start');deal();render();
  $('hint').textContent='Chạm vào 1 chén để uống.';
 }
 function cup(){return{v:rnd(1,F().hi),h:Math.random()<.3,fz:false}}
-function deal(){S.cups=[cup(),cup(),cup()];foeSkill()}
+function deal(){S.cups=[cup(),cup(),cup()];S.fresh=1;foeSkill()}
 function foeSkill(){
  const id=F().id;S.cups.forEach(c=>c.fz=false);
  if(id=='mieu'&&Math.random()<.5){const a=rnd(0,2),b=(a+rnd(1,2))%3,t=S.cups[a].v;S.cups[a].v=S.cups[b].v;S.cups[b].v=t;say('tease')}
  if(id=='tuyet'){SND.play('freeze');const i=S.cups.reduce((a,c,j)=>c.v<S.cups[a].v?j:a,0);S.cups[i].fz=true;say('tease')}
  if(id=='cuu'){[0,1,2].sort(()=>Math.random()-.5).slice(0,2).forEach(i=>S.cups[i].h=true)}
 }
-function render(){save();
+function render(){save();tensionUpd();
  const f=F();
  $('lvl').textContent=`Ải ${R.stage+1}/4`;$('gold').textContent=`🪙 ${R.gold}`;
  $('fn').textContent=f.name.split(' –')[0];$('fv').textContent=`${S.f}/${f.max}`;$('pv').textContent=`${S.p}/${R.pmax}`;
  $('ff').style.width=Math.min(100,S.f/f.max*100)+'%';$('pf').style.width=Math.min(100,S.p/R.pmax*100)+'%';
  const r=S.p/R.pmax;$('cups').style.filter=`blur(${r>.6?(r-.6)*6:0}px)`;$('app').classList.toggle('drunk',r>.7);
  const c=$('cups');c.innerHTML='';
- S.cups.forEach((x,i)=>{const d=document.createElement('div');
-  d.className='cup'+(x.h?' hidden':'')+(x.fz?' frozen':'')+(S.turn!='p'||(x.fz&&S.mode!='manh')?' dis':'');
+ S.cups.forEach((x,i)=>{const d=document.createElement('div');d.style.animationDelay=i*.07+'s';
+  d.className='cup'+(S.fresh?' deal':'')+(x.h?' hidden':'')+(x.fz?' frozen':'')+(S.turn!='p'||(x.fz&&S.mode!='manh')?' dis':'');
   d.textContent=x.h?'?':x.v;d.onclick=()=>tapCup(i);c.appendChild(d)});
+ S.fresh=0;
  const it=$('items');it.innerHTML='';
  for(let i=0;i<3;i++){const k=R.items[i],b=document.createElement('button');b.className='item';
   if(k){b.innerHTML=`<span class="ic">${ITEMS[k].ic}</span>${ITEMS[k].n}`;b.disabled=S.turn!='p';b.onclick=()=>useItem(i)}
@@ -175,16 +205,16 @@ function tapCup(i){
 }
 function drink(who,i){
  const c=S.cups[i];
- if(who=='p'){SND.play('drink');if(S.p+c.v>R.pmax*.7)setTimeout(()=>SND.play('hiccup'),700);S.p+=c.v;$('hint').textContent=`Bạn uống chén ${c.v}.`;$('table').classList.add('shake');setTimeout(()=>$('table').classList.remove('shake'),300)}
+ if(who=='p'){SND.play('drink');floatNum(c.v,'p');if(c.v>=5)fx($('flash'),'on');if(S.p+c.v>R.pmax*.7)setTimeout(()=>SND.play('hiccup'),700);S.p+=c.v;$('hint').textContent=`Bạn uống chén ${c.v}.`;$('table').classList.add('shake');setTimeout(()=>$('table').classList.remove('shake'),300)}
  else{SND.play('foe');S.f+=c.v;$('hint').textContent=`${F().name.split(' –')[0]} uống chén ${c.v}.`;say('drink');
-  setNpc(S.f/F().max>.65?'drunk':'happy');$('npc').style.transform='rotate(-6deg)';setTimeout(()=>$('npc').style.transform='',300)}
+  setNpc(S.f/F().max>.65?'drunk':'happy');fx($('npcIn'),'gulp');floatNum(c.v,'f')}
  S.cups.splice(i,1);
  if(check())return;
  if(S.cups.length<2)deal();else S.cups.forEach(c=>c.fz=false);
  S.turn=who=='p'?'f':'p';
  if(S.turn=='p'&&F().id=='tuyet'){const j=S.cups.reduce((a,c,k)=>c.v<S.cups[a].v?k:a,0);S.cups[j].fz=true}
  render();
- if(S.turn=='f')setTimeout(foeTurn,1000);
+ if(S.turn=='f')setTimeout(foeTurn,650);
 }
 function foeTurn(){
  const f=F(),room=f.max-S.f;let best=-1;
@@ -217,5 +247,5 @@ function show(t,b,btn,fn,shop){
 const sb=$('snd');sb.textContent=SND.isOn()?'🔊':'🔇';
 sb.onclick=()=>{SND.unlock();sb.textContent=SND.toggle()?'🔊':'🔇'};
 document.addEventListener('visibilitychange',()=>{});
-titleScreen();
+preload();titleScreen();
 </script></body></html>

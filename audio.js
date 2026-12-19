@@ -7,7 +7,7 @@ const SND=(()=>{
   if(ac)return ac.resume();
   ac=new (window.AudioContext||window.webkitAudioContext)();
   master=ac.createGain();master.gain.value=on?1:0;master.connect(ac.destination);
-  bgmGain=ac.createGain();bgmGain.gain.value=.35;bgmGain.connect(master);
+  bgmGain=ac.createGain();bgmGain.gain.value=.28;bgmGain.connect(master);
  }
  const hz=(base,s)=>base*2**(s/12);
  // tiếng gảy kiểu đàn tranh/koto
@@ -26,18 +26,47 @@ const SND=(()=>{
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
   s.connect(bp);bp.connect(g);g.connect(master);s.start(t);
  }
- // nhạc nền: giai điệu ngũ cung ngẫu nhiên có điều khiển + bass
- let mood=0;
+ // ===== NHẠC NỀN: sequencer dồn dập, tempo tăng theo độ căng =====
+ let mood=0,tension=0,nextT=0;
+ const minor=[0,1,4,5,7,8,10]; // phrygian dominant – màu "điên điên" phương Đông
+ function kick(t,v=.9){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(40,t+.12);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g);g.connect(bgmGain);o.start(t);o.stop(t+.3)}
+ function hiss(t,dur,vol,type,f){const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;fl.type=type;fl.frequency.value=f;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(fl);fl.connect(g);g.connect(bgmGain);s.start(t)}
+ function synth(f,t,dur,vol,type,cut,bend=0){const o=ac.createOscillator(),g=ac.createGain(),lp=ac.createBiquadFilter();o.type=type;
+  o.frequency.setValueAtTime(f,t);if(bend)o.frequency.exponentialRampToValueAtTime(f*bend,t+dur);
+  lp.type='lowpass';lp.frequency.setValueAtTime(cut,t);lp.frequency.exponentialRampToValueAtTime(cut/4,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(lp);lp.connect(g);g.connect(bgmGain);o.start(t);o.stop(t+dur+.02)}
+ const prog=[0,0,1,-2]; // vòng hoà âm theo ô nhịp
+ let lead=[];function newRiff(){lead=Array.from({length:16},(_,i)=>i%2&&Math.random()<.4?null:minor[Math.floor(Math.random()*7)]+(Math.random()<.25?12:0))}
+ newRiff();
+ function note(i,t,sp){
+  const bar=(step>>4)%4,root=110*2**((mood+prog[bar])/12),k=i%16;
+  // trống
+  if(k%4==0)kick(t);
+  if(tension>.5&&k%4==3&&Math.random()<.5)kick(t,.5);
+  if(k%8==4)hiss(t,.15,.35,'bandpass',1800);
+  hiss(t,.04,k%2?.12:.06,'highpass',7000);
+  // bass bơm octave
+  synth(root*(k%2?2:1),t,sp*.9,.28,'sawtooth',900+tension*1500);
+  // lead: riff lặp, đổi khi sang vòng mới; càng căng càng loạn
+  const n=lead[k];
+  if(n!=null){const wild=Math.random()<tension*.35;
+   synth(root*4*2**((n+(wild?[-1,1,12][Math.floor(Math.random()*3)]:0))/12),t,sp*(wild?2:1.2),.09,'square',3000,wild?(Math.random()<.5?.5:1.5):0)}
+  // tiếng "đàn tranh" chêm cho màu cổ phong
+  if(k==14&&Math.random()<.6)pluck(root*8*2**(minor[Math.floor(Math.random()*7)]/12),t,.08,.6,bgmGain);
+  if(k==15&&bar==3&&Math.random()<.5)newRiff();
+ }
  function tick(){
-  const t=ac.currentTime+.05,base=220*2**(mood/12);
-  if(step%8==0)pluck(hz(base/2,[0,-3,-5,-7][(step/8|0)%4]),t,.22,3,bgmGain);
-  if(Math.random()<.7){const n=scale[Math.floor(Math.random()*7)+(step%16<8?0:2)];pluck(hz(base,n),t,.14,2,bgmGain)}
-  if(step%4==2&&Math.random()<.35)pluck(hz(base*2,scale[Math.floor(Math.random()*5)]),t+.15,.06,1.5,bgmGain);
-  step++;
+  const bpm=150+tension*45,sp=60/bpm/4;
+  if(nextT<ac.currentTime)nextT=ac.currentTime+.05;
+  while(nextT<ac.currentTime+.2){note(step,nextT,sp);nextT+=sp;step++}
  }
  return{
-  unlock(){init();if(!timer)timer=setInterval(tick,420)},
+  unlock(){init();if(!timer)timer=setInterval(tick,50)},
   mood(m){mood=m},
+  tension(x){tension=Math.max(0,Math.min(1,x))},
   toggle(){on=!on;try{localStorage.setItem('hl_sound',on?'1':'0')}catch(e){}if(master)master.gain.setTargetAtTime(on?1:0,ac.currentTime,.05);return on},
   isOn:()=>on,
   play(n){
