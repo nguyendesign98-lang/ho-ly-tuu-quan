@@ -16,10 +16,13 @@ header{display:flex;justify-content:space-between;align-items:center;padding:10p
 #stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:0}
 #npc{height:100%;max-height:46vh;display:flex;align-items:flex-end;justify-content:center}
 #npcIn{height:100%;display:flex;align-items:flex-end;justify-content:center;transform-origin:50% 100%}
-#npc img{max-height:100%;max-width:100%;object-fit:contain;transform-origin:50% 100%;animation:idle var(--spd,2.2s) ease-in-out infinite}
-#npc.happy img{animation:hop .55s ease-in-out infinite}
-#npc.drunk img{animation:sway 1.6s ease-in-out infinite}
-#npc.lose img{animation:slump .6s ease-out forwards}
+#npcAn{position:relative;height:100%;display:flex;align-items:flex-end;transform-origin:50% 100%;animation:idle var(--spd,2.2s) ease-in-out infinite}
+#npc img{max-height:100%;max-width:100%;object-fit:contain}
+#npc img.fr{position:absolute;inset:0;width:100%;height:100%;object-position:50% 100%;opacity:0;pointer-events:none}
+#npc img.fr.show{opacity:1}
+#npc.happy #npcAn{animation:hop .55s ease-in-out infinite}
+#npc.drunk #npcAn{animation:sway 1.6s ease-in-out infinite}
+#npc.lose #npcAn{animation:slump .6s ease-out forwards}
 @keyframes idle{0%,100%{transform:scale(1,1)}50%{transform:scale(1.012,.985) translateY(2px)}}
 @keyframes hop{0%,100%{transform:translateY(0) scale(1,1)}30%{transform:translateY(-14px) scale(.98,1.03)}60%{transform:translateY(0) scale(1.03,.97)}}
 @keyframes sway{0%,100%{transform:rotate(-4deg) translateX(-6px)}50%{transform:rotate(4deg) translateX(6px) scale(1.01,.98)}}
@@ -148,8 +151,10 @@ function preload(){FOES.forEach(f=>['normal','happy','drunk','lose'].forEach(st=
 function setNpc(state){
  const f=F(),box=$('npc');box.className=state;
  let im=box.querySelector('img');
- if(!im||im.dataset.k!==f.id+state){box.innerHTML='<div id="npcIn"></div>';im=new Image();im.dataset.k=f.id+state;im.src=`assets/${f.id}_${state}.png`;
-  im.onerror=()=>{$('npcIn').innerHTML=`<div class="emo">${f.emo}</div>`};$('npcIn').appendChild(im)}
+ if(!im||im.dataset.k!==f.id+state){box.innerHTML='<div id="npcIn"><div id="npcAn"></div></div>';im=new Image();im.dataset.k=f.id+state;im.src=`assets/${f.id}_${state}.png`;
+  im.onerror=()=>{$('npcAn').innerHTML=`<div class="emo">${f.emo}</div>`};$('npcAn').appendChild(im);
+  // khung hình phụ: chớp mắt / nói (chỉ ở trạng thái thường, thiếu file thì bỏ qua)
+  if(state=='normal')['blink','talk'].forEach(k=>{const o=new Image();o.className='fr fr-'+k;o.src=`assets/${f.id}_${k}.png`;o.onerror=()=>o.remove();$('npcAn').appendChild(o)})}
 }
 function fx(el,c){if(!el)return;el.classList.remove(c);void el.offsetWidth;el.classList.add(c)}
 function floatNum(v,who){const d=document.createElement('div');d.className='float';d.textContent='+'+v;
@@ -157,7 +162,8 @@ function floatNum(v,who){const d=document.createElement('div');d.className='floa
  d.style.left=(r.left-a.left+r.width/2-20)+'px';d.style.top=(r.top-a.top-40)+'px';$('app').appendChild(d);setTimeout(()=>d.remove(),1000)}
 function tensionUpd(){if(!S||!R)return;const t=Math.max(S.p/R.pmax,S.f/F().max);SND.tension(t);$('app').classList.toggle('tense',S.p/R.pmax>.75);
  $('npc').style.setProperty('--spd',(2.2-Math.min(t,1)*1.4)+'s')}
-function say(k){$('bubble').textContent=pick(F().lines[k]);fx($('bubble'),'pop');fx($('npcIn'),'talk')}
+function flap(n){const t=document.querySelector('.fr-talk');if(!t||!t.complete||!n)return t&&t.classList.remove('show');t.classList.toggle('show');setTimeout(()=>flap(n-1),110)}
+function say(k){flap(8);$('bubble').textContent=pick(F().lines[k]);fx($('bubble'),'pop');fx($('npcIn'),'talk')}
 function match(){
  const f=F();SND.mood([0,2,-3,-5][R.stage]);SND.play('pour');S={f:0,p:0,turn:'p',cups:[],mode:null,t:0};
  $('name').textContent=f.name+' · '+f.skill;setNpc('normal');say('start');deal();render();
@@ -248,4 +254,5 @@ const sb=$('snd');sb.textContent=SND.isOn()?'🔊':'🔇';
 sb.onclick=()=>{SND.unlock();sb.textContent=SND.toggle()?'🔊':'🔇'};
 document.addEventListener('visibilitychange',()=>{});
 preload();titleScreen();
+(function blink(){const b=document.querySelector('.fr-blink');if(b&&b.complete){b.classList.add('show');setTimeout(()=>b.classList.remove('show'),130);if(Math.random()<.2)setTimeout(()=>{b.classList.add('show');setTimeout(()=>b.classList.remove('show'),110)},260)}setTimeout(blink,rnd(1800,4500))})();
 </script></body></html>
