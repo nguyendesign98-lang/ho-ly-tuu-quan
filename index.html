@@ -63,7 +63,9 @@ header{display:flex;justify-content:space-between;align-items:center;padding:10p
 
  <div class="ov" id="title"><div style="font-size:90px">🦊</div><h2>HỒ LY TỬU QUÁN</h2>
   <p>Đêm trăng, quán rượu giữa rừng trúc mở cửa.<br>Uống thắng 4 yêu nữ để được Cửu Vĩ ban một điều ước.</p>
-  <button class="btn" onclick="start()">Vào quán</button></div>
+  <button class="btn hide" id="cont" onclick="resume()"></button>
+  <button class="btn" id="newg" onclick="newGame()">Vào quán</button>
+  <p id="stats" style="font-size:13px;opacity:.75"></p></div>
  <div class="ov hide" id="msg"><h2 id="mt"></h2><p id="mb"></p><div id="shop"></div><button class="btn" id="mbtn"></button></div>
 </div>
 <script src="audio.js"></script>
@@ -93,6 +95,32 @@ const ITEMS={
  doi:{ic:'🔄',n:'Đổi mâm',d:'Rót lại cả 3 chén',price:10}
 };
 let R,S;
+/* ===== LƯU TIẾN TRÌNH ===== */
+const KEY='hl_save_v1',SKEY='hl_stats_v1';
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+function save(){if(R)ls.set(KEY,{R,S})}
+function stats(){return ls.get(SKEY)||{best:0,wins:0,runs:0}}
+function addStat(f){const t=stats();f(t);ls.set(SKEY,t)}
+function titleScreen(){
+ const sv=ls.get(KEY),t=stats(),c=$('cont');
+ c.classList.toggle('hide',!sv);if(sv)c.textContent=`Chơi tiếp · Ải ${sv.R.stage+1} · 🪙${sv.R.gold}`;
+ $('newg').textContent=sv?'Ván mới':'Vào quán';
+ $('stats').innerHTML=t.runs?`Xa nhất: Ải ${t.best}/4 · Đã chinh phục Cửu Vĩ: ${t.wins} lần · Số lần vào quán: ${t.runs}`:'';
+ $('title').classList.remove('hide');
+}
+function newGame(){
+ if(ls.get(KEY)&&!$('newg').dataset.ok){$('newg').dataset.ok=1;$('newg').textContent='Bấm lần nữa để xoá bản lưu';return}
+ delete $('newg').dataset.ok;addStat(t=>t.runs++);start();
+}
+function resume(){
+ const sv=ls.get(KEY);if(!sv)return newGame();
+ SND.unlock();SND.play('tap');R=sv.R;S=sv.S;$('title').classList.add('hide');
+ if(!S)return match();
+ const f=F();SND.mood([0,2,-3,-5][R.stage]);
+ $('name').textContent=f.name+' · '+f.skill;setNpc(S.f/f.max>.65?'drunk':'normal');
+ $('bubble').textContent='Ngươi quay lại rồi à~';$('hint').textContent='Tiếp tục ván đang dở.';render();
+ if(S.turn=='f')setTimeout(foeTurn,900);
+}
 function start(){SND.unlock();SND.play('tap');R={stage:0,gold:20,pmax:15,items:['tra','nhan']};$('title').classList.add('hide');match()}
 function F(){return FOES[R.stage]}
 function setNpc(state){
@@ -114,7 +142,7 @@ function foeSkill(){
  if(id=='tuyet'){SND.play('freeze');const i=S.cups.reduce((a,c,j)=>c.v<S.cups[a].v?j:a,0);S.cups[i].fz=true;say('tease')}
  if(id=='cuu'){[0,1,2].sort(()=>Math.random()-.5).slice(0,2).forEach(i=>S.cups[i].h=true)}
 }
-function render(){
+function render(){save();
  const f=F();
  $('lvl').textContent=`Ải ${R.stage+1}/4`;$('gold').textContent=`🪙 ${R.gold}`;
  $('fn').textContent=f.name.split(' –')[0];$('fv').textContent=`${S.f}/${f.max}`;$('pv').textContent=`${S.p}/${R.pmax}`;
@@ -167,10 +195,11 @@ function foeTurn(){
 function check(){
  const f=F();
  if(S.f>f.max){setNpc('lose');say('lose');render();const g=20+R.stage*10;R.gold+=g;SND.play('win');setTimeout(()=>SND.play('coin'),900);
-  setTimeout(()=>R.stage==3?show('🌕 ĐIỀU ƯỚC LÀ CỦA BẠN','Bạn đã uống gục cả Cửu Vĩ. Huyền thoại tửu quán!','Chơi lại',()=>{$('title').classList.remove('hide')})
-   :show('Thắng!',`${f.name} đã gục. +${g} 🪙<br>Ghé quầy hàng trước ải sau:`,'Ải tiếp theo',()=>{R.stage++;match()},true),900);return true}
- if(S.p>R.pmax){SND.play('lose');setNpc('happy');say('win');render();
-  setTimeout(()=>show('Bạn đã gục…','Tỉnh dậy ở bìa rừng. Hành trình bắt đầu lại.','Thử lại',()=>start()),900);return true}
+  addStat(t=>{t.best=Math.max(t.best,R.stage+1);if(R.stage==3)t.wins++});
+  setTimeout(()=>R.stage==3?(ls.del(KEY),show('🌕 ĐIỀU ƯỚC LÀ CỦA BẠN','Bạn đã uống gục cả Cửu Vĩ. Huyền thoại tửu quán!','Về sảnh',titleScreen))
+   :(R.stage++,S=null,save(),R.stage--,show('Thắng!',`${f.name} đã gục. +${g} 🪙<br>Ghé quầy hàng trước ải sau:`,'Ải tiếp theo',()=>{R.stage++;S=null;save();match()},true)),900);return true}
+ if(S.p>R.pmax){addStat(t=>t.best=Math.max(t.best,R.stage));SND.play('lose');setNpc('happy');say('win');render();
+  setTimeout(()=>{ls.del(KEY);show('Bạn đã gục…','Tỉnh dậy ở bìa rừng. Hành trình bắt đầu lại.','Thử lại',newGame)},900);return true}
  return false;
 }
 function show(t,b,btn,fn,shop){
@@ -180,7 +209,7 @@ function show(t,b,btn,fn,shop){
   keys.forEach(k=>{const it=ITEMS[k],b=document.createElement('button');b.className='shopit';
    b.innerHTML=`<span>${it.ic} ${it.n}<br><small>${it.d}</small></span><span>${it.price}🪙</span>`;
    const upd=()=>b.disabled=R.gold<it.price||(k!='bua'&&R.items.length>=3);upd();
-   b.onclick=()=>{SND.play('coin');R.gold-=it.price;if(k=='bua')R.pmax+=3;else R.items.push(k);b.remove();
+   b.onclick=()=>{SND.play('coin');R.gold-=it.price;R.stage++;S=null;save();R.stage--;if(k=='bua')R.pmax+=3;else R.items.push(k);b.remove();
     $('mb').innerHTML=`Còn ${R.gold} 🪙 · Túi đồ ${R.items.length}/3 · Tửu lượng ${R.pmax}`;sh.querySelectorAll('button').forEach(x=>x.onclick&&x.dispatchEvent(new Event('upd')))};
    b.addEventListener('upd',upd);sh.appendChild(b)})}
  $('mbtn').onclick=()=>{$('msg').classList.add('hide');fn()};
@@ -188,4 +217,5 @@ function show(t,b,btn,fn,shop){
 const sb=$('snd');sb.textContent=SND.isOn()?'🔊':'🔇';
 sb.onclick=()=>{SND.unlock();sb.textContent=SND.toggle()?'🔊':'🔇'};
 document.addEventListener('visibilitychange',()=>{});
+titleScreen();
 </script></body></html>
